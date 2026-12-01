@@ -12,7 +12,7 @@ DeepSeek Harness（DSH）插件：通过 [Claude Agent SDK](https://www.npmjs.co
 
 ## 安装
 
-需要 Node.js 22+、DSH `>=0.2.2-rc.1 <0.3.0`。本机已安装 Claude Code 时直接使用；未安装时使用 SDK 自带的二进制。
+需要 Node.js 22+、DSH `>=0.2.2-rc.1 <0.3.0`（已验证支持至 `0.2.2-rc.5`）。本机已安装 Claude Code 时直接使用；未安装时使用 SDK 自带的二进制。
 
 使用 npm 包安装：
 

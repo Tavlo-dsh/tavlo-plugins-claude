@@ -15,11 +15,12 @@ import type {
   SDKResultMessage,
   SDKUserMessage,
 } from '@anthropic-ai/claude-agent-sdk'
-import { LlmError, ToolCallId } from '@deepseek-ai/dsh-llm'
+import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import type { FinishReason, RequestMessage, StreamChunk, TokenUsage } from '@deepseek-ai/dsh-llm'
 import type { ApprovalOutcome } from '@deepseek-ai/dsh-user-approval'
 import { AsyncQueue, abortReason } from './async-queue.ts'
 import { DEFAULT_MODEL_ID, MIRROR_TOOL_NAME } from './constants.ts'
+import { providerLlmError } from './llm-error.ts'
 import { DENY_CANCELLED, DENY_OUTSIDE_TURN, permissionReason, permissionResult } from './permissions.ts'
 import type { PendingPermission } from './permissions.ts'
 import { nativeReplayState, readNativeSession, unseenUserInput } from './request-input.ts'
@@ -285,7 +286,7 @@ export class ClaudeSession {
 
   /** End the Claude process. */
   async dispose(reason?: string): Promise<void> {
-    this.die(new LlmError(reason ?? 'Claude Code 会话已关闭。', 'CLAUDE_STOPPED'))
+    this.die(providerLlmError(reason ?? 'Claude Code 会话已关闭。', 'CLAUDE_STOPPED'))
     this.input.close()
     this.query?.close()
     await this.pumpDone
@@ -348,10 +349,10 @@ export class ClaudeSession {
         }
         this.changes.notify()
       }
-      this.die(new LlmError('Claude Code 进程已退出。', 'CLAUDE_EXITED'))
+      this.die(providerLlmError('Claude Code 进程已退出。', 'CLAUDE_EXITED'))
     } catch (error: unknown) {
       const cause = error instanceof Error ? error : new Error(String(error))
-      this.die(new LlmError(`Claude Code 出错：${cause.message}`, 'CLAUDE_FAILED', { cause }))
+      this.die(providerLlmError(`Claude Code 出错：${cause.message}`, 'CLAUDE_FAILED', { cause }))
     }
   }
 
@@ -460,7 +461,7 @@ export class ClaudeSession {
         await query.setModel(request.model === DEFAULT_MODEL_ID ? undefined : request.model)
         this.appliedModel = request.model
       } catch (error: unknown) {
-        throw new LlmError(`切换 Claude 模型失败：${String(error)}`, 'CLAUDE_MODEL_FAILED', { cause: error })
+        throw providerLlmError(`切换 Claude 模型失败：${String(error)}`, 'CLAUDE_MODEL_FAILED', { cause: error })
       }
     }
     const effort = request.reasoningEffort

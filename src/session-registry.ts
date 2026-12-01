@@ -6,11 +6,11 @@
  */
 
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import { LlmError } from '@deepseek-ai/dsh-llm'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import type { ApprovalOutcome } from '@deepseek-ai/dsh-user-approval'
 import type { ClaudeSession, PermissionAsk } from './claude-session.ts'
 import { MIRROR_TOOL_NAME, PROVIDER } from './constants.ts'
+import { providerLlmError } from './llm-error.ts'
 import type { ToolOutcome } from './sdk-events.ts'
 
 /** What a new Claude session inherits from the one it replaces. */
@@ -120,12 +120,12 @@ export class SessionRegistry {
    */
   resolveSession(sessionId: string): ClaudeSession {
     const agent = this.deps.getAgent(sessionId)
-    if (agent === undefined) throw new LlmError(`找不到会话 ${sessionId}。`, 'CLAUDE_START_FAILED')
+    if (agent === undefined) throw providerLlmError(`找不到会话 ${sessionId}。`, 'CLAUDE_START_FAILED')
     const current = this.sessions.get(sessionId)
     if (current !== undefined && !current.replaceable) return current
     this.stopSession(sessionId)
     const { cwd } = agent.session.header
-    if (cwd === undefined) throw new LlmError('Claude Code 需要工作目录，但这个会话没有。', 'CLAUDE_START_FAILED')
+    if (cwd === undefined) throw providerLlmError('Claude Code 需要工作目录，但这个会话没有。', 'CLAUDE_START_FAILED')
     const session = this.deps.createSession(agent, sessionId, cwd, {
       sentMessageIds: current?.sentMessageIds ?? NO_MESSAGES,
       after: this.stopping.get(sessionId) ?? Promise.resolve(),

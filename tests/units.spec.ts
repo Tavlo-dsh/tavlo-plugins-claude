@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { LlmError } from '@deepseek-ai/dsh-llm'
 import { mirrorArgs } from '../src/mirror-args.ts'
 import { hasFullAccess, permissionReason, permissionResult } from '../src/permissions.ts'
 import type { Session } from '@deepseek-ai/dsh-session'
@@ -6,6 +7,7 @@ import { toClaudeAnswers, toDshQuestions } from '../src/questions.ts'
 import { fromModelInfo, ModelCatalog, parseModelCache } from '../src/models.ts'
 import { StepBlocks } from '../src/stream-blocks.ts'
 import { AsyncQueue } from '../src/async-queue.ts'
+import { providerLlmError } from '../src/llm-error.ts'
 
 describe('mirrorArgs', () => {
   it('maps Bash to a command', () => {
@@ -128,5 +130,33 @@ describe('AsyncQueue', () => {
     expect(await queue.next(new AbortController().signal)).toBeUndefined()
     expect(queue.takeIf((item): item is number => item === 3)).toBeUndefined()
     expect(queue.takeIf((item): item is number => item === 2)).toBe(2)
+  })
+})
+
+describe('providerLlmError', () => {
+  it('preserves custom provider codes via LlmError.fromFailure when available', () => {
+    const cause = new Error('boom')
+    const error = providerLlmError('Claude failed', 'CLAUDE_FAILED', { cause })
+    expect(error).toBeInstanceOf(LlmError)
+    expect(error.message).toBe('Claude failed')
+    expect(error.code).toBe('CLAUDE_FAILED')
+    expect(error.cause).toBe(cause)
+    expect(error.failure).toEqual({ message: 'Claude failed', code: 'CLAUDE_FAILED' })
+  })
+
+  it('falls back to the LlmError constructor when LlmError.fromFailure is absent', () => {
+    const descriptor = Object.getOwnPropertyDescriptor(LlmError, 'fromFailure')
+    const cause = new Error('legacy')
+    try {
+      Object.defineProperty(LlmError, 'fromFailure', { value: undefined, configurable: true, writable: true })
+      const error = providerLlmError('Claude stopped', 'CLAUDE_STOPPED', { cause })
+      expect(error).toBeInstanceOf(LlmError)
+      expect(error.message).toBe('Claude stopped')
+      expect(error.code).toBe('CLAUDE_STOPPED')
+      expect(error.cause).toBe(cause)
+      expect(error.failure).toEqual({ message: 'Claude stopped', code: 'CLAUDE_STOPPED' })
+    } finally {
+      if (descriptor !== undefined) Object.defineProperty(LlmError, 'fromFailure', descriptor)
+    }
   })
 })
