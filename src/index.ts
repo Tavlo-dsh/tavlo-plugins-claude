@@ -151,8 +151,15 @@ export default class TavloClaude extends Service {
       }),
     )
     // Admitted only for steps Claude runs, so no other model ever sees this tool.
-    ctx.tools.register(createClaudeTool({ waitForTool: (exec) => this.registry.waitForTool(exec) }), {
-      when: ({ modelSelection }) => this.registry.isOwnRoute(modelSelection.provider),
+    const mirror = createClaudeTool({ waitForTool: (exec) => this.registry.waitForTool(exec) })
+    const visible = (scope?: object) => {
+      if (!scope || !('id' in scope) || typeof scope.id !== 'string') return false
+      const agent = ctx.agents.get(scope.id as SessionId)
+      return agent === scope && this.registry.isOwnRoute(agent.model.current()?.provider ?? '')
+    }
+    ctx.tools.include({
+      get: (name, scope) => name === mirror.name && visible(scope) ? mirror : undefined,
+      getAll: (scope) => visible(scope) ? [mirror] : [],
     })
 
     ctx.on('session/event', (session, event) => this.registry.observeEvent(session.id, event))

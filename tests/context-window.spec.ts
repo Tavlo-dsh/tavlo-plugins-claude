@@ -2,13 +2,28 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SDKResultMessage } from '@anthropic-ai/claude-agent-sdk'
 import { Context } from '@deepseek-ai/cordis'
 import { LlmRuntime } from '@deepseek-ai/dsh-llm'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { checkSessionLog, SessionId, type SessionHeader } from '@deepseek-ai/dsh-session'
+import { ArraySessionData, SessionDataService } from '@deepseek-ai/dsh-session-data'
+import { Session, SessionStore } from '@deepseek-ai/dsh-session-store'
 import { ClaudeAdapter } from '../src/adapter.ts'
 import { AuxiliaryRouter } from '../src/auxiliary.ts'
 import { publishContextWindow, resultContextWindow } from '../src/context-window.ts'
 import { ModelCatalog } from '../src/models.ts'
 
 const result = (modelUsage: object): SDKResultMessage => ({ type: 'result', modelUsage }) as SDKResultMessage
+
+class TestSessionData extends SessionDataService {
+  protected async createData(header: SessionHeader) {
+    return new ArraySessionData(checkSessionLog(header.id, header, undefined, undefined, 'snapshot'), this)
+  }
+  async open(): Promise<never> { throw new Error('No stored sessions') }
+}
+
+async function createSession(ctx: Context, id: string) {
+  await ctx.plugin(TestSessionData)
+  await ctx.plugin(SessionStore)
+  return Session.fromData(await ctx.sessionData.create(SessionId(id)), { mode: 'create' })
+}
 
 describe('Claude context capacity', () => {
   it('chooses the requested model rather than the first subagent usage entry', () => {
@@ -28,8 +43,10 @@ describe('Claude context capacity', () => {
     }
   })
 
-  it('updates the real Session capacity in the same turn without duplicating unchanged records', () => {
-    const session = Session.create(SessionId('context-display'))
+  it('updates the real Session capacity in the same turn without duplicating unchanged records', async ({ onTestFinished }) => {
+    const ctx = new Context()
+    onTestFinished(() => ctx.fiber.dispose())
+    const session = await createSession(ctx, 'context-display')
     session.append('turn/start', { turn: 1 })
     session.append('request/context', { provider: 'claude-code', model: 'default' })
     const before = session.seq
@@ -40,8 +57,10 @@ describe('Claude context capacity', () => {
     expect(session.seq).toBe(before + 1)
   })
 
-  it('does not let a late capacity report overwrite a different active route', () => {
-    const session = Session.create(SessionId('switched-context'))
+  it('does not let a late capacity report overwrite a different active route', async ({ onTestFinished }) => {
+    const ctx = new Context()
+    onTestFinished(() => ctx.fiber.dispose())
+    const session = await createSession(ctx, 'switched-context')
     session.append('turn/start', { turn: 1 })
     session.append('request/context', { provider: 'other', model: 'default', contextWindow: 128_000 })
     const before = session.seq
